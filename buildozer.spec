@@ -12,12 +12,13 @@ orientation = portrait
 fullscreen = 1
 android.minapi = 21
 android.api = 33
-android.ndk = 28c
+android.ndk = 25b
 android.sdk = 24
 android.accept_sdk_license = True
 android.archs = arm64-v8a, armeabi-v7a
 android.wakelock = True
 android.presplash_color = #171717
+p4a.branch = v2024.01.21
 
 [buildozer]
 log_level = 2
