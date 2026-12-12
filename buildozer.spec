@@ -15,7 +15,7 @@ warn_on_root = 0
 
 android.api = 31
 android.minapi = 21
-android.ndk = 25b
+android.ndk = 23b
 android.sdk = 24
 android.accept_sdk_license = True
 android.archs = arm64-v8a, armeabi-v7a
