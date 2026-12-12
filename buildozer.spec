@@ -3,19 +3,21 @@ title = Nissan GT-R Racing
 package.name = gtrracing
 package.domain = org.gtr
 source.dir = .
-source.include_exts = py,png,jpg,kv,atlas,wav,json
-version = 1.0
+source.include_exts = py,png,jpg,jpeg,kv,atlas,wav,ogg,mp3,json
 
 # Жестко фиксируем стабильные версии
 requirements = python3,kivy
+version = 1.1
 orientation = portrait
 fullscreen = 1
-android.api = 33
 android.minapi = 21
+android.api = 33
 android.ndk = 28c
 android.sdk = 24
 android.accept_sdk_license = True
 android.archs = arm64-v8a, armeabi-v7a
+android.wakelock = True
+android.presplash_color = #171717
 
 [buildozer]
 log_level = 2
