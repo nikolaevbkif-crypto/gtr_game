@@ -117,16 +117,31 @@ func _add_building(root: Node3D, location: Vector3, size: Vector3, tint: Color) 
 
 	var window_mat := _material(Color(0.11, 0.22, 0.30), 0.25, 0.30)
 	var floors := mini(5, int(size.y / 5.0))
-	var window_transforms: Array[Transform3D] = []
+	var front_windows: Array[Transform3D] = []
+	var side_windows: Array[Transform3D] = []
 	for floor_index in range(floors):
 		for side in [-1.0, 1.0]:
-			window_transforms.append(Transform3D(
+			var y := 1.8 + floor_index * 3.0
+			front_windows.append(Transform3D(
 				Basis.IDENTITY,
-				location + Vector3(side * size.x * 0.22,
-					1.8 + floor_index * 3.0, -size.z * 0.5 - 0.06)
+				location + Vector3(side * size.x * 0.22, y, -size.z * 0.5 - 0.06)
 			))
-	_add_multimesh_boxes(root, "Facade windows", Vector3(size.x * 0.27, 1.35, 0.10),
-		window_transforms, window_mat)
+			front_windows.append(Transform3D(
+				Basis(Vector3.UP, PI),
+				location + Vector3(side * size.x * 0.22, y, size.z * 0.5 + 0.06)
+			))
+			side_windows.append(Transform3D(
+				Basis.IDENTITY,
+				location + Vector3(-size.x * 0.5 - 0.06, y, side * size.z * 0.22)
+			))
+			side_windows.append(Transform3D(
+				Basis.IDENTITY,
+				location + Vector3(size.x * 0.5 + 0.06, y, side * size.z * 0.22)
+			))
+	_add_multimesh_boxes(root, "Front and rear facade windows",
+		Vector3(size.x * 0.27, 1.35, 0.10), front_windows, window_mat)
+	_add_multimesh_boxes(root, "Side facade windows",
+		Vector3(0.10, 1.35, size.z * 0.27), side_windows, window_mat)
 
 	var roof := _mesh_box(
 		"Roof detail",
@@ -135,6 +150,28 @@ func _add_building(root: Node3D, location: Vector3, size: Vector3, tint: Color) 
 		_material(tint.darkened(0.18), 0.92)
 	)
 	root.add_child(roof)
+	var trim := _mesh_box(
+		"Building roof trim",
+		Vector3(size.x + 0.6, 0.22, size.z + 0.6),
+		location + Vector3(0, size.y - 0.12, 0),
+		_material(tint.lightened(0.16), 0.64, 0.18)
+	)
+	root.add_child(trim)
+	if size.y > 20.0:
+		var sign_material := _material(
+			[Color(0.08, 0.42, 0.72), Color(0.73, 0.13, 0.12),
+			 Color(0.82, 0.46, 0.08)][_rng.randi_range(0, 2)],
+			0.35
+		)
+		sign_material.emission_enabled = true
+		sign_material.emission = sign_material.albedo_color * 0.3
+		var sign := _mesh_box(
+			"Building sign",
+			Vector3(size.x * 0.52, 1.0, 0.16),
+			location + Vector3(0, minf(size.y - 2.0, 5.5), -size.z * 0.5 - 0.12),
+			sign_material
+		)
+		root.add_child(sign)
 
 func _add_street_props(root: Node3D) -> void:
 	var pole_material := _material(Color(0.12, 0.14, 0.17), 0.8, 0.4)
@@ -143,7 +180,24 @@ func _add_street_props(root: Node3D) -> void:
 	lamp_material.emission = Color(0.45, 0.23, 0.06)
 	var tree_material := _material(Color(0.10, 0.28, 0.16), 0.9)
 	var trunk_material := _material(Color(0.28, 0.20, 0.13), 0.9)
+	var crosswalk_material := _material(Color(0.74, 0.77, 0.75), 0.80)
+	var horizontal_crossings: Array[Transform3D] = []
+	var vertical_crossings: Array[Transform3D] = []
 	for road_index in range(-3, 4):
+		var road_coord := float(road_index) * ROAD_SPACING
+		for crossing_index in range(-3, 4):
+			var crossing_coord := float(crossing_index) * ROAD_SPACING
+			for offset_index in range(-4, 5):
+				var offset := float(offset_index) * 0.85
+				for side in [-1.0, 1.0]:
+					horizontal_crossings.append(Transform3D(
+						Basis.IDENTITY,
+						Vector3(road_coord + offset, 0.09, crossing_coord + side * 10.1)
+					))
+					vertical_crossings.append(Transform3D(
+						Basis.IDENTITY,
+						Vector3(crossing_coord + side * 10.1, 0.09, road_coord + offset)
+					))
 		for segment_index in range(-3, 4):
 			if (road_index + segment_index) % 2 != 0:
 				continue
@@ -167,6 +221,43 @@ func _add_street_props(root: Node3D) -> void:
 			crown.position = tree_pos + Vector3(0, 4.0, 0)
 			crown.material_override = tree_material
 			root.add_child(crown)
+			_add_traffic_light(root, road_coord, z, pole_material)
+	_add_multimesh_boxes(root, "Pedestrian crossings east west",
+		Vector3(0.62, 0.035, 3.0), horizontal_crossings, crosswalk_material)
+	_add_multimesh_boxes(root, "Pedestrian crossings north south",
+		Vector3(3.0, 0.035, 0.62), vertical_crossings, crosswalk_material)
+
+func _add_traffic_light(root: Node3D, x: float, z: float, pole_material: Material) -> void:
+	var signal_pole := _mesh_box(
+		"Traffic signal pole",
+		Vector3(0.14, 4.7, 0.14),
+		Vector3(x + 10.0, 2.35, z + 6.0),
+		pole_material
+	)
+	root.add_child(signal_pole)
+	var housing := _mesh_box(
+		"Traffic signal housing",
+		Vector3(0.46, 1.20, 0.34),
+		Vector3(x + 10.0, 4.85, z + 6.0),
+		_material(Color(0.055, 0.065, 0.075), 0.46)
+	)
+	root.add_child(housing)
+	for index in range(3):
+		var lamp_material := _material(
+			[Color(0.92, 0.10, 0.06), Color(0.95, 0.65, 0.08),
+			 Color(0.13, 0.78, 0.28)][index],
+			0.3
+		)
+		lamp_material.emission_enabled = true
+		lamp_material.emission = lamp_material.albedo_color * 0.25
+		var lens := MeshInstance3D.new()
+		var sphere := SphereMesh.new()
+		sphere.radius = 0.13
+		sphere.height = 0.26
+		lens.mesh = sphere
+		lens.position = Vector3(x + 10.0, 5.27 - index * 0.40, z + 5.80)
+		lens.material_override = lamp_material
+		root.add_child(lens)
 
 func _add_parking(root: Node3D) -> void:
 	var stripe_mat := _material(Color(0.93, 0.92, 0.82), 0.72)

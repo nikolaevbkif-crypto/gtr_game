@@ -1,4 +1,4 @@
-extends Node3D
+extends AnimatableBody3D
 class_name TrafficCar
 
 @export var lane_x := 0.0
@@ -7,8 +7,19 @@ class_name TrafficCar
 @export var speed := 8.0
 @export var route_limit := 205.0
 @export var paint_color := Color(0.12, 0.32, 0.82)
+@export var vehicle_style := 0
 
 func _ready() -> void:
+	collision_layer = 1
+	collision_mask = 0
+	sync_to_physics = true
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(1.86, 1.35, 4.1)
+	collision.shape = shape
+	collision.position.y = 0.67
+	add_child(collision)
+
 	var body_material := StandardMaterial3D.new()
 	body_material.albedo_color = paint_color
 	body_material.metallic = 0.35
@@ -16,15 +27,28 @@ func _ready() -> void:
 	var glass_material := StandardMaterial3D.new()
 	glass_material.albedo_color = Color(0.045, 0.10, 0.16)
 	glass_material.metallic = 0.18
-	_add_box(Vector3(1.8, 0.7, 3.7), Vector3(0, 0.40, 0), body_material)
-	_add_box(Vector3(1.35, 0.54, 1.65), Vector3(0, 0.91, 0.08), glass_material)
+	var length := 3.55 if vehicle_style == 0 else 4.1
+	var width := 1.78 if vehicle_style == 0 else 1.9
+	_add_box(Vector3(width, 0.58, length), Vector3(0, 0.39, 0), body_material)
+	_add_box(Vector3(width * 0.76, 0.52, length * 0.43),
+		Vector3(0, 0.91, 0.10), glass_material)
 	var light_material := StandardMaterial3D.new()
 	light_material.albedo_color = Color(0.92, 0.03, 0.02)
+	var headlight_material := StandardMaterial3D.new()
+	headlight_material.albedo_color = Color(0.95, 0.84, 0.58)
+	for side in [-1.0, 1.0]:
+		_add_box(Vector3(0.35, 0.10, 0.06),
+			Vector3(side * 0.52, 0.55, -length * 0.5), headlight_material)
 	for side in [-1.0, 1.0]:
 		_add_box(Vector3(0.38, 0.13, 0.06),
-			Vector3(side * 0.52, 0.57, 1.88), light_material)
+			Vector3(side * 0.52, 0.55, length * 0.5), light_material)
+		for axle_z in [-length * 0.29, length * 0.29]:
+			_add_cylinder(Vector3(side * width * 0.50, 0.25, axle_z))
+	if vehicle_style == 1:
+		_add_box(Vector3(0.10, 0.46, 1.6), Vector3(-width * 0.50, 0.76, 0.10), glass_material)
+		_add_box(Vector3(0.10, 0.46, 1.6), Vector3(width * 0.50, 0.76, 0.10), glass_material)
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	global_position += direction * speed * delta
 	if direction.z != 0.0 and absf(global_position.z) > route_limit:
 		global_position.z = -signf(direction.z) * route_limit
@@ -39,3 +63,18 @@ func _add_box(size: Vector3, offset: Vector3, material: Material) -> void:
 	mesh_instance.position = offset
 	mesh_instance.material_override = material
 	add_child(mesh_instance)
+
+func _add_cylinder(offset: Vector3) -> void:
+	var tire_material := StandardMaterial3D.new()
+	tire_material.albedo_color = Color(0.025, 0.027, 0.03)
+	var wheel := MeshInstance3D.new()
+	var cylinder := CylinderMesh.new()
+	cylinder.top_radius = 0.28
+	cylinder.bottom_radius = 0.28
+	cylinder.height = 0.18
+	cylinder.radial_segments = 16
+	wheel.mesh = cylinder
+	wheel.position = offset
+	wheel.rotation.z = deg_to_rad(90.0)
+	wheel.material_override = tire_material
+	add_child(wheel)

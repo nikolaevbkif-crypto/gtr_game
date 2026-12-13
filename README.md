@@ -19,12 +19,22 @@ Drive around the city, follow the parking indicator and stop neatly in each
 marked bay to earn parking points. The chase camera follows the car and the
 city lighting changes over time.
 
+The mission button cycles through five activities: precision parking, a city
+checkpoint route, a cone slalom, a speed challenge, and a handbrake drift
+challenge. Completing parking maneuvers and missions awards credits, saved
+locally between sessions.
+
 ## Performance
 
 The renderer targets up to 144 FPS and renders at the device's display
 resolution. Adaptive 3D render scaling reduces GPU load if frame rate drops.
 Actual 4K output and 144 FPS require a display and graphics hardware capable
 of those modes; the game automatically runs at the best supported settings.
+The landscape interface scales its touch controls for the screen dimensions
+reported by the device, with larger hit targets on touchscreens.
+For iQOO Z11 Turbo and similar high-refresh phones, the game uses a 20:9
+landscape canvas, sizes buttons from the live viewport, and caps rendering at
+the display refresh rate up to 144 FPS.
 
 ## Android build
 

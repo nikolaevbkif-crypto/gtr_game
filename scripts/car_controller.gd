@@ -15,9 +15,12 @@ var brake_input := 0.0
 var steer_input := 0.0
 var handbrake_input := 0.0
 var nitro_input := 0.0
+var current_steer := 0.0
+var current_handbrake := 0.0
 var speed_mps := 0.0
 var nitro_amount := 100.0
 var _wheel_meshes: Array[MeshInstance3D] = []
+var _front_wheels: Array[MeshInstance3D] = []
 var _paint_parts: Array[MeshInstance3D] = []
 var _paint_index := 0
 var _body_mesh: MeshInstance3D
@@ -51,6 +54,8 @@ func _physics_process(delta: float) -> void:
 		steer = Input.get_axis("steer_left", "steer_right")
 	var handbrake := maxf(handbrake_input, Input.get_action_strength("handbrake"))
 	var nitro := maxf(nitro_input, Input.get_action_strength("nitro"))
+	current_steer = steer
+	current_handbrake = handbrake
 
 	var max_speed := MAX_FORWARD_SPEED
 	if nitro > 0.1 and nitro_amount > 0.0 and gas > 0.0:
@@ -78,8 +83,11 @@ func _physics_process(delta: float) -> void:
 		rotation.y -= steer * steer_strength * direction * delta
 
 	var forward := -global_transform.basis.z
-	velocity.x = forward.x * speed_mps
-	velocity.z = forward.z * speed_mps
+	var right := global_transform.basis.x
+	var slide_factor := handbrake * speed_ratio * 0.42
+	var lateral_speed := steer * absf(speed_mps) * slide_factor
+	velocity.x = forward.x * speed_mps + right.x * lateral_speed
+	velocity.z = forward.z * speed_mps + right.z * lateral_speed
 	if not is_on_floor():
 		velocity.y -= 9.8 * delta
 	else:
@@ -88,6 +96,8 @@ func _physics_process(delta: float) -> void:
 
 	for wheel in _wheel_meshes:
 		wheel.rotate_x(speed_mps * delta / 0.34)
+	for wheel in _front_wheels:
+		wheel.rotation.y = -steer * 0.32
 	if _body_mesh:
 		_body_mesh.rotation.z = lerpf(_body_mesh.rotation.z, -steer * 0.035 * speed_ratio, delta * 5.0)
 
@@ -97,6 +107,8 @@ func reset_to(spawn: Transform3D) -> void:
 	global_transform = spawn
 	velocity = Vector3.ZERO
 	speed_mps = 0.0
+	current_steer = 0.0
+	current_handbrake = 0.0
 
 func cycle_paint() -> void:
 	_paint_index = (_paint_index + 1) % PAINT_COLORS.size()
@@ -111,30 +123,53 @@ func _build_car_mesh() -> void:
 	var rubber := _material(Color(0.025, 0.028, 0.033), 0.85, 0.0)
 	var alloy := _material(Color(0.48, 0.53, 0.58), 0.3, 0.6)
 	var lamp := _material(Color(0.92, 0.88, 0.69), 0.25, 0.0)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.albedo_color.a = 0.32
 	lamp.emission_enabled = true
 	lamp.emission = Color(0.75, 0.65, 0.38)
 	var tail := _material(Color(0.9, 0.018, 0.025), 0.3, 0.0)
 	tail.emission_enabled = true
 	tail.emission = Color(0.7, 0.01, 0.015)
 
-	_body_mesh = _box_part("Body", Vector3(1.88, 0.58, 4.35), Vector3(0, 0.75, 0.05), red)
+	_body_mesh = _hull_part("GT-R sculpted body", red)
 	_paint_parts.append(_body_mesh)
 	_box_part("Lower sill", Vector3(1.98, 0.2, 3.55), Vector3(0, 0.53, 0.05), rubber)
 	_paint_parts.append(_box_part("Hood", Vector3(1.72, 0.18, 1.25), Vector3(0, 1.04, -1.40), red))
 	_paint_parts.append(_box_part("Roof", Vector3(1.48, 0.49, 1.70), Vector3(0, 1.24, 0.10), red))
 	_box_part("Front grille", Vector3(0.76, 0.20, 0.08), Vector3(0, 0.66, -2.20), rubber)
+	for grille_index in range(5):
+		_box_part("Front grille slat", Vector3(0.68, 0.018, 0.035),
+			Vector3(0, 0.60 + grille_index * 0.032, -2.255), alloy)
 	_box_part("Side window left", Vector3(0.06, 0.32, 0.82), Vector3(-0.76, 1.36, -0.38), glass)
 	_box_part("Side window right", Vector3(0.06, 0.32, 0.82), Vector3(0.76, 1.36, -0.38), glass)
 	_box_part("Side window rear left", Vector3(0.06, 0.28, 0.48), Vector3(-0.76, 1.35, 0.65), glass)
 	_box_part("Side window rear right", Vector3(0.06, 0.28, 0.48), Vector3(0.76, 1.35, 0.65), glass)
+	_box_part("Left side mirror", Vector3(0.22, 0.14, 0.26), Vector3(-1.0, 1.17, -0.70), red)
+	_box_part("Right side mirror", Vector3(0.22, 0.14, 0.26), Vector3(1.0, 1.17, -0.70), red)
+	_box_part("Left door handle", Vector3(0.04, 0.055, 0.22), Vector3(-0.95, 0.91, 0.28), alloy)
+	_box_part("Right door handle", Vector3(0.04, 0.055, 0.22), Vector3(0.95, 0.91, 0.28), alloy)
+	_box_part("Front splitter", Vector3(2.08, 0.08, 0.32), Vector3(0, 0.43, -2.20), rubber)
 	_box_part("Front glass", Vector3(1.43, 0.035, 0.88), Vector3(0, 1.50, -0.78), glass, Vector3(deg_to_rad(-24), 0, 0))
 	_box_part("Rear glass", Vector3(1.40, 0.035, 0.78), Vector3(0, 1.48, 0.91), glass, Vector3(deg_to_rad(20), 0, 0))
+	_box_part("Dashboard", Vector3(1.48, 0.18, 0.38), Vector3(0, 1.08, -0.42), rubber)
+	_box_part("Driver seat", Vector3(0.54, 0.62, 0.55), Vector3(-0.43, 0.82, 0.42), rubber)
+	_box_part("Passenger seat", Vector3(0.54, 0.62, 0.55), Vector3(0.43, 0.82, 0.42), rubber)
+	_torus_part("Steering wheel", 0.24, 0.035, Vector3(0, 1.31, -0.20), rubber)
+	_cylinder_part("Steering wheel hub", 0.075, 0.07, Vector3(0, 1.31, -0.20),
+		Vector3(deg_to_rad(90.0), 0, 0), alloy)
 	_box_part("Rear wing", Vector3(2.00, 0.09, 0.24), Vector3(0, 1.24, 1.90), rubber)
+	_box_part("Rear wing support left", Vector3(0.07, 0.35, 0.07), Vector3(-0.56, 1.04, 1.80), alloy)
+	_box_part("Rear wing support right", Vector3(0.07, 0.35, 0.07), Vector3(0.56, 1.04, 1.80), alloy)
 	_box_part("Front bumper", Vector3(1.83, 0.26, 0.18), Vector3(0, 0.58, -2.12), rubber)
 	_box_part("Front light left", Vector3(0.40, 0.10, 0.08), Vector3(-0.57, 0.92, -2.18), lamp)
 	_box_part("Front light right", Vector3(0.40, 0.10, 0.08), Vector3(0.57, 0.92, -2.18), lamp)
 	_box_part("Tail light left", Vector3(0.48, 0.12, 0.08), Vector3(-0.57, 0.94, 2.22), tail)
 	_box_part("Tail light right", Vector3(0.48, 0.12, 0.08), Vector3(0.57, 0.94, 2.22), tail)
+	_box_part("Rear diffuser", Vector3(1.65, 0.20, 0.34), Vector3(0, 0.47, 2.12), rubber)
+	for exhaust_x in [-0.66, 0.66]:
+		_cylinder_part("Polished exhaust tip", 0.11, 0.12,
+			Vector3(exhaust_x, 0.48, 2.30),
+			Vector3(deg_to_rad(90.0), 0, 0), alloy)
 	_torus_part("Round rear light left outer", 0.22, 0.055,
 		Vector3(-0.48, 0.97, 2.25), tail)
 	_torus_part("Round rear light left inner", 0.13, 0.045,
@@ -152,11 +187,104 @@ func _build_car_mesh() -> void:
 				Vector3(0, 0, deg_to_rad(90)), rubber
 			)
 			_wheel_meshes.append(wheel)
+			if axle_z < 0.0:
+				_front_wheels.append(wheel)
 			_cylinder_part(
 				"Alloy hub", 0.17, 0.265,
 				Vector3(side * 0.96, 0.42, axle_z),
 				Vector3(0, 0, deg_to_rad(90)), alloy
 			)
+			for spoke_index in range(5):
+				var spoke_angle := TAU * float(spoke_index) / 5.0
+				var spoke := MeshInstance3D.new()
+				spoke.name = "Alloy wheel spoke"
+				var spoke_mesh := BoxMesh.new()
+				spoke_mesh.size = Vector3(0.045, 0.025, 0.23)
+				spoke.mesh = spoke_mesh
+				spoke.position = Vector3(
+					sin(spoke_angle) * 0.09, 0, cos(spoke_angle) * 0.09)
+				spoke.rotation.y = spoke_angle
+				spoke.material_override = alloy
+				wheel.add_child(spoke)
+
+	var left_headlight := SpotLight3D.new()
+	left_headlight.name = "Left LED headlight"
+	left_headlight.position = Vector3(-0.55, 0.91, -2.12)
+	left_headlight.light_color = Color(0.78, 0.86, 1.0)
+	left_headlight.light_energy = 1.3
+	left_headlight.spot_range = 28.0
+	left_headlight.spot_angle = 24.0
+	left_headlight.shadow_enabled = false
+	add_child(left_headlight)
+	var right_headlight := SpotLight3D.new()
+	right_headlight.name = "Right LED headlight"
+	right_headlight.position = Vector3(0.55, 0.91, -2.12)
+	right_headlight.light_color = Color(0.78, 0.86, 1.0)
+	right_headlight.light_energy = 1.3
+	right_headlight.spot_range = 28.0
+	right_headlight.spot_angle = 24.0
+	right_headlight.shadow_enabled = false
+	add_child(right_headlight)
+
+func _hull_part(part_name: String, material: StandardMaterial3D) -> MeshInstance3D:
+	var z_sections: Array[float] = [-2.20, -1.72, -0.92, 0.55, 1.62, 2.18]
+	var cross_sections: Array[Vector4] = [
+		Vector4(0.69, 0.66, 0.51, 0.91),
+		Vector4(0.91, 0.83, 0.43, 1.04),
+		Vector4(0.96, 0.89, 0.43, 1.01),
+		Vector4(0.96, 0.93, 0.43, 0.99),
+		Vector4(0.98, 0.87, 0.45, 1.06),
+		Vector4(0.80, 0.72, 0.51, 0.91),
+	]
+	var rings: Array[PackedVector3Array] = []
+	for section_index in range(z_sections.size()):
+		var section := cross_sections[section_index]
+		rings.append(PackedVector3Array([
+			Vector3(-section.x, section.z, z_sections[section_index]),
+			Vector3(section.x, section.z, z_sections[section_index]),
+			Vector3(section.y, section.w, z_sections[section_index]),
+			Vector3(-section.y, section.w, z_sections[section_index]),
+		]))
+
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	surface.set_material(material)
+	for cap_index in [0, rings.size() - 1]:
+		var cap := rings[cap_index]
+		if cap_index == 0:
+			surface.add_vertex(cap[0])
+			surface.add_vertex(cap[1])
+			surface.add_vertex(cap[2])
+			surface.add_vertex(cap[0])
+			surface.add_vertex(cap[2])
+			surface.add_vertex(cap[3])
+		else:
+			surface.add_vertex(cap[0])
+			surface.add_vertex(cap[2])
+			surface.add_vertex(cap[1])
+			surface.add_vertex(cap[0])
+			surface.add_vertex(cap[3])
+			surface.add_vertex(cap[2])
+	for section_index in range(rings.size() - 1):
+		for edge_index in range(4):
+			var next_edge := (edge_index + 1) % 4
+			var first := rings[section_index]
+			var second := rings[section_index + 1]
+			surface.add_vertex(first[edge_index])
+			surface.add_vertex(first[next_edge])
+			surface.add_vertex(second[next_edge])
+			surface.add_vertex(first[edge_index])
+			surface.add_vertex(second[next_edge])
+			surface.add_vertex(second[edge_index])
+	surface.generate_normals()
+
+	var instance := MeshInstance3D.new()
+	instance.name = part_name
+	instance.mesh = surface.commit()
+	instance.material_override = material
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	add_child(instance)
+	return instance
 
 func _box_part(
 	part_name: String,

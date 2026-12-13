@@ -4,13 +4,13 @@ const CarControllerScript = preload("res://scripts/car_controller.gd")
 const WorldBuilderScript = preload("res://scripts/world_builder.gd")
 const TrafficCarScript = preload("res://scripts/traffic_car.gd")
 const GameHUDScript = preload("res://scripts/game_hud.gd")
+const MissionManagerScript = preload("res://scripts/mission_manager.gd")
 
 var car: CarController
 var chase_camera: Camera3D
 var hud: GameHUD
+var mission_manager: MissionManager
 var parking_spots: Array[Vector3] = []
-var parking_index := 0
-var parking_score := 0
 var trip_distance := 0.0
 var _day_clock := 0.0
 var _spawn_transform := Transform3D.IDENTITY
@@ -21,8 +21,15 @@ var _performance_frames := 0
 var _render_scale := 1.0
 var _target_fps := 144.0
 var _camera_mode := 0
+var _career := ConfigFile.new()
+var credits := 0
 
 func _ready() -> void:
+	var load_error := _career.load("user://career.cfg")
+	if load_error == OK:
+		credits = int(_career.get_value("career", "credits", 0))
+	elif load_error != ERR_FILE_NOT_FOUND:
+		push_warning("Could not load career progress: %s" % error_string(load_error))
 	var refresh_rate := DisplayServer.screen_get_refresh_rate()
 	if refresh_rate > 0.0:
 		_target_fps = minf(144.0, refresh_rate)
@@ -35,11 +42,15 @@ func _ready() -> void:
 	city.build(self)
 	parking_spots = city.parking_spots
 	_build_car()
+	mission_manager = MissionManagerScript.new()
+	add_child(mission_manager)
 	_build_traffic()
 	_build_camera()
 	_build_hud()
 	_spawn_transform = car.global_transform
-	hud.set_parking_target(parking_index, parking_spots.size())
+	hud.set_credits(credits)
+	mission_manager.reward_awarded.connect(_on_reward_awarded)
+	mission_manager.start_next(car, parking_spots)
 
 func _process(delta: float) -> void:
 	if not is_instance_valid(car):
@@ -48,10 +59,11 @@ func _process(delta: float) -> void:
 	_sun.rotation_degrees = Vector3(-24.0 - sin(_day_clock * TAU) * 28.0,
 		35.0 + _day_clock * 360.0, -8.0)
 	_update_camera(delta)
-	_check_parking()
+	mission_manager.update_mission(delta, car)
 	trip_distance += absf(car.speed_mps) * delta / 1000.0
 	hud.update_drive(car.speed_mps * 3.6, car.nitro_amount, trip_distance,
-		_gear(), Engine.get_frames_per_second(), _render_scale)
+		_gear(), Engine.get_frames_per_second(), _render_scale,
+		mission_manager.time_left if mission_manager.active else -1.0)
 	_update_adaptive_quality(delta)
 
 func _configure_render_quality() -> void:
@@ -59,8 +71,11 @@ func _configure_render_quality() -> void:
 	viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	viewport.msaa_3d = Viewport.MSAA_2X
 	var display_size := DisplayServer.screen_get_size()
-	if OS.has_feature("mobile") and display_size.x < 1920:
-		_render_scale = 0.90
+	if display_size.x > 0 and display_size.y > 0:
+		_render_scale = minf(1.0,
+			minf(float(display_size.x) / 2400.0, float(display_size.y) / 1080.0))
+	if OS.has_feature("mobile"):
+		_render_scale = maxf(0.65, _render_scale)
 	viewport.scaling_3d_scale = _render_scale
 
 func _update_adaptive_quality(delta: float) -> void:
@@ -186,19 +201,17 @@ func _build_hud() -> void:
 	hud.reset_requested.connect(_reset_car)
 	hud.camera_requested.connect(_toggle_camera)
 	hud.paint_requested.connect(car.cycle_paint)
+	hud.mission_next_requested.connect(_start_next_mission)
+	mission_manager.mission_updated.connect(_on_mission_updated)
+	mission_manager.mission_message.connect(_on_mission_message)
 
-func _check_parking() -> void:
-	if parking_spots.is_empty() or parking_index >= parking_spots.size():
-		return
-	var target := parking_spots[parking_index]
-	var horizontal_distance := Vector2(car.global_position.x - target.x,
-		car.global_position.z - target.z).length()
-	var heading := absf(wrapf(car.rotation.y, -PI, PI))
-	if horizontal_distance < 1.3 and absf(car.speed_mps) < 0.45 and heading < 0.30:
-		parking_score += 1
-		hud.show_message("ОТЛИЧНАЯ ПАРКОВКА  +%d" % (parking_score * 100))
-		parking_index = (parking_index + 1) % parking_spots.size()
-		hud.set_parking_target(parking_index, parking_spots.size())
+func _on_reward_awarded(points: int) -> void:
+	credits += points
+	_career.set_value("career", "credits", credits)
+	var error := _career.save("user://career.cfg")
+	if error != OK:
+		push_warning("Could not save career progress: %s" % error_string(error))
+	hud.set_credits(credits)
 
 func _gear() -> String:
 	if car.speed_mps < -0.5:
@@ -221,3 +234,18 @@ func _reset_car() -> void:
 
 func _toggle_camera() -> void:
 	_camera_mode = 1 - _camera_mode
+
+func _start_next_mission() -> void:
+	mission_manager.start_next(car, parking_spots)
+
+func _on_mission_updated(
+	title: String,
+	description: String,
+	progress: int,
+	goal: int,
+	time_left: float
+) -> void:
+	hud.set_mission(title, description, progress, goal)
+
+func _on_mission_message(text: String, success: bool) -> void:
+	hud.show_message(text, 3.0, success)
