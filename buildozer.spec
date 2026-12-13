@@ -7,7 +7,7 @@ source.include_exts = py,png,jpg,jpeg,kv,atlas,wav,ogg,mp3,json
 
 # Жестко фиксируем стабильные версии
 requirements = python3,kivy
-version = 1.1
+version = 1.2
 orientation = portrait
 fullscreen = 1
 android.minapi = 21
