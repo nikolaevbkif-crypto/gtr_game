@@ -5,6 +5,7 @@ const WorldBuilderScript = preload("res://scripts/world_builder.gd")
 const TrafficCarScript = preload("res://scripts/traffic_car.gd")
 const GameHUDScript = preload("res://scripts/game_hud.gd")
 const MissionManagerScript = preload("res://scripts/mission_manager.gd")
+const MiniMapScript = preload("res://scripts/mini_map.gd")
 
 var car: CarController
 var chase_camera: Camera3D
@@ -64,6 +65,7 @@ func _process(delta: float) -> void:
 	hud.update_drive(car.speed_mps * 3.6, car.nitro_amount, trip_distance,
 		_gear(), Engine.get_frames_per_second(), _render_scale,
 		mission_manager.time_left if mission_manager.active else -1.0)
+	hud.update_map(car.global_position, car.rotation.y, mission_manager.get_map_targets())
 	_update_adaptive_quality(delta)
 
 func _configure_render_quality() -> void:
@@ -156,6 +158,7 @@ func _build_traffic() -> void:
 			traffic.position = Vector3(float(index * 29 % 380) - 190.0, 0.0,
 				road_line + (3.2 if index % 4 == 1 else -3.2))
 		traffic.speed = 5.0 + float(index % 4) * 1.8
+		traffic.vehicle_style = index % 2
 		if traffic.direction.z > 0.0:
 			traffic.rotation.y = PI
 		elif traffic.direction.x > 0.0:

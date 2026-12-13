@@ -34,6 +34,7 @@ const PAINT_COLORS := [
 
 func _ready() -> void:
 	name = "GT-R"
+	scale = Vector3(1.10, 1.0, 1.08)
 	collision_layer = 1
 	collision_mask = 1
 	floor_snap_length = 0.25
@@ -135,7 +136,8 @@ func _build_car_mesh() -> void:
 	_paint_parts.append(_body_mesh)
 	_box_part("Lower sill", Vector3(1.98, 0.2, 3.55), Vector3(0, 0.53, 0.05), rubber)
 	_paint_parts.append(_box_part("Hood", Vector3(1.72, 0.18, 1.25), Vector3(0, 1.04, -1.40), red))
-	_paint_parts.append(_box_part("Roof", Vector3(1.48, 0.49, 1.70), Vector3(0, 1.24, 0.10), red))
+	_paint_parts.append(_sphere_part("Rounded GT-R roof", Vector3(0, 1.28, 0.10),
+		Vector3(0.78, 0.33, 0.91), red))
 	_box_part("Front grille", Vector3(0.76, 0.20, 0.08), Vector3(0, 0.66, -2.20), rubber)
 	for grille_index in range(5):
 		_box_part("Front grille slat", Vector3(0.68, 0.018, 0.035),
@@ -227,23 +229,33 @@ func _build_car_mesh() -> void:
 	add_child(right_headlight)
 
 func _hull_part(part_name: String, material: StandardMaterial3D) -> MeshInstance3D:
-	var z_sections: Array[float] = [-2.20, -1.72, -0.92, 0.55, 1.62, 2.18]
+	var z_sections: Array[float] = [-2.24, -2.04, -1.68, -1.10, -0.48,
+		0.35, 1.02, 1.62, 2.02, 2.22]
 	var cross_sections: Array[Vector4] = [
-		Vector4(0.69, 0.66, 0.51, 0.91),
-		Vector4(0.91, 0.83, 0.43, 1.04),
-		Vector4(0.96, 0.89, 0.43, 1.01),
-		Vector4(0.96, 0.93, 0.43, 0.99),
-		Vector4(0.98, 0.87, 0.45, 1.06),
-		Vector4(0.80, 0.72, 0.51, 0.91),
+		Vector4(0.54, 0.48, 0.60, 0.80),
+		Vector4(0.76, 0.68, 0.47, 0.96),
+		Vector4(0.89, 0.82, 0.42, 1.03),
+		Vector4(0.95, 0.87, 0.42, 1.04),
+		Vector4(0.96, 0.91, 0.42, 1.02),
+		Vector4(0.96, 0.92, 0.42, 1.02),
+		Vector4(0.97, 0.90, 0.43, 1.04),
+		Vector4(0.95, 0.85, 0.45, 1.04),
+		Vector4(0.83, 0.74, 0.48, 0.98),
+		Vector4(0.61, 0.53, 0.59, 0.83),
 	]
 	var rings: Array[PackedVector3Array] = []
 	for section_index in range(z_sections.size()):
 		var section := cross_sections[section_index]
+		var y := z_sections[section_index]
 		rings.append(PackedVector3Array([
-			Vector3(-section.x, section.z, z_sections[section_index]),
-			Vector3(section.x, section.z, z_sections[section_index]),
-			Vector3(section.y, section.w, z_sections[section_index]),
-			Vector3(-section.y, section.w, z_sections[section_index]),
+			Vector3(-section.x * 0.82, section.z, y),
+			Vector3(section.x * 0.82, section.z, y),
+			Vector3(section.x, section.z + 0.12, y),
+			Vector3(section.y, section.w - 0.12, y),
+			Vector3(section.y * 0.82, section.w, y),
+			Vector3(-section.y * 0.82, section.w, y),
+			Vector3(-section.y, section.w - 0.12, y),
+			Vector3(-section.x, section.z + 0.12, y),
 		]))
 
 	var surface := SurfaceTool.new()
@@ -252,22 +264,18 @@ func _hull_part(part_name: String, material: StandardMaterial3D) -> MeshInstance
 	for cap_index in [0, rings.size() - 1]:
 		var cap := rings[cap_index]
 		if cap_index == 0:
-			surface.add_vertex(cap[0])
-			surface.add_vertex(cap[1])
-			surface.add_vertex(cap[2])
-			surface.add_vertex(cap[0])
-			surface.add_vertex(cap[2])
-			surface.add_vertex(cap[3])
+			for edge_index in range(1, cap.size() - 1):
+				surface.add_vertex(cap[0])
+				surface.add_vertex(cap[edge_index])
+				surface.add_vertex(cap[edge_index + 1])
 		else:
-			surface.add_vertex(cap[0])
-			surface.add_vertex(cap[2])
-			surface.add_vertex(cap[1])
-			surface.add_vertex(cap[0])
-			surface.add_vertex(cap[3])
-			surface.add_vertex(cap[2])
+			for edge_index in range(1, cap.size() - 1):
+				surface.add_vertex(cap[0])
+				surface.add_vertex(cap[edge_index + 1])
+				surface.add_vertex(cap[edge_index])
 	for section_index in range(rings.size() - 1):
-		for edge_index in range(4):
-			var next_edge := (edge_index + 1) % 4
+		for edge_index in range(rings[section_index].size()):
+			var next_edge := (edge_index + 1) % rings[section_index].size()
 			var first := rings[section_index]
 			var second := rings[section_index + 1]
 			surface.add_vertex(first[edge_index])
@@ -276,6 +284,7 @@ func _hull_part(part_name: String, material: StandardMaterial3D) -> MeshInstance
 			surface.add_vertex(first[edge_index])
 			surface.add_vertex(second[next_edge])
 			surface.add_vertex(second[edge_index])
+	surface.index()
 	surface.generate_normals()
 
 	var instance := MeshInstance3D.new()
@@ -341,6 +350,24 @@ func _torus_part(
 	mesh_instance.name = part_name
 	mesh_instance.position = position
 	mesh_instance.rotation.x = deg_to_rad(90.0)
+	mesh_instance.material_override = material
+	add_child(mesh_instance)
+	return mesh_instance
+
+func _sphere_part(
+	part_name: String,
+	position: Vector3,
+	part_scale: Vector3,
+	material: Material
+) -> MeshInstance3D:
+	var mesh_instance := MeshInstance3D.new()
+	mesh_instance.name = part_name
+	var sphere := SphereMesh.new()
+	sphere.radius = 1.0
+	sphere.height = 2.0
+	mesh_instance.mesh = sphere
+	mesh_instance.position = position
+	mesh_instance.scale = part_scale
 	mesh_instance.material_override = material
 	add_child(mesh_instance)
 	return mesh_instance

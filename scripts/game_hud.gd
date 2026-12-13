@@ -1,6 +1,8 @@
 extends CanvasLayer
 class_name GameHUD
 
+const MiniMapScript = preload("res://scripts/mini_map.gd")
+
 signal gas_changed(value: float)
 signal brake_changed(value: float)
 signal steering_changed(value: float)
@@ -24,6 +26,7 @@ var _mission_status: Label
 var _top_panel: PanelContainer
 var _mission_panel: PanelContainer
 var _speed_panel: PanelContainer
+var _mini_map: CityMiniMap
 var _controls: HBoxContainer
 var _hint: Label
 var _reset_button: Button
@@ -71,6 +74,9 @@ func update_drive(
 
 func set_credits(total: int) -> void:
 	_credits_label.text = "КРЕДИТЫ  %06d" % total
+
+func update_map(car_position: Vector3, car_heading: float, targets: Array[Vector3]) -> void:
+	_mini_map.update_map(car_position, car_heading, targets)
 
 func set_mission(title: String, description: String, progress: int, goal: int) -> void:
 	_mission_title.text = title
@@ -193,6 +199,13 @@ func _build_ui() -> void:
 	_performance_label.add_theme_color_override("font_color", Color(0.83, 0.91, 1.0, 0.84))
 	safe_area.add_child(_performance_label)
 
+	_mini_map = MiniMapScript.new()
+	_mini_map.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_mini_map.position = Vector2(-500, 24)
+	_mini_map.custom_minimum_size = Vector2(230, 178)
+	_mini_map.size = Vector2(230, 178)
+	safe_area.add_child(_mini_map)
+
 	_add_top_button(safe_area, "КАМЕРА", camera_requested.emit)
 	_add_top_button(safe_area, "ЦВЕТ", paint_requested.emit)
 	_add_top_button(safe_area, "ЗАДАНИЯ", mission_next_requested.emit)
@@ -216,15 +229,12 @@ func _build_ui() -> void:
 	var steering_row := HBoxContainer.new()
 	steering_row.add_theme_constant_override("separation", 10)
 	left_stack.add_child(steering_row)
-	_add_hold_button(steering_row, "◀", Vector2(112, 112),
-		Color(0.07, 0.12, 0.19, 0.90),
+	_add_hold_button(steering_row, "←", Vector2(126, 126),
+		Color(0.10, 0.22, 0.38, 0.92),
 		func(value: float): steering_changed.emit(-value))
-	_add_hold_button(steering_row, "▶", Vector2(112, 112),
-		Color(0.07, 0.12, 0.19, 0.90),
+	_add_hold_button(steering_row, "→", Vector2(126, 126),
+		Color(0.10, 0.22, 0.38, 0.92),
 		func(value: float): steering_changed.emit(value))
-	_add_hold_button(left_stack, "РУЧНИК", Vector2(172, 54),
-		Color(0.14, 0.16, 0.20, 0.94),
-		func(value: float): handbrake_changed.emit(value))
 
 	var right_stack := VBoxContainer.new()
 	right_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -238,12 +248,19 @@ func _build_ui() -> void:
 	_add_hold_button(pedals, "ТОРМОЗ", Vector2(112, 118),
 		Color(0.58, 0.12, 0.12, 0.94),
 		func(value: float): brake_changed.emit(value))
+	_add_hold_button(pedals, "N₂O", Vector2(96, 86),
+		Color(0.08, 0.26, 0.55, 0.94),
+		func(value: float): nitro_changed.emit(value))
 	_add_hold_button(pedals, "ГАЗ", Vector2(112, 140),
 		Color(0.08, 0.40, 0.22, 0.96),
 		func(value: float): gas_changed.emit(value))
-	_add_hold_button(right_stack, "NITRO", Vector2(148, 54),
-		Color(0.08, 0.26, 0.55, 0.94),
-		func(value: float): nitro_changed.emit(value))
+	var secondary_controls := HBoxContainer.new()
+	secondary_controls.alignment = BoxContainer.ALIGNMENT_END
+	secondary_controls.add_theme_constant_override("separation", 10)
+	right_stack.add_child(secondary_controls)
+	_add_hold_button(secondary_controls, "РУЧНИК", Vector2(140, 54),
+		Color(0.14, 0.16, 0.20, 0.94),
+		func(value: float): handbrake_changed.emit(value))
 
 	_reset_button = Button.new()
 	_reset_button.text = "↻"
@@ -266,6 +283,8 @@ func _build_ui() -> void:
 	_hint.add_theme_font_size_override("font_size", 13)
 	_hint.add_theme_color_override("font_color", Color(0.88, 0.93, 1.0, 0.82))
 	safe_area.add_child(_hint)
+	if _touch_device:
+		_hint.hide()
 
 func _add_hold_button(
 	parent: Node,
@@ -317,6 +336,9 @@ func _layout_ui() -> void:
 	_gear_label.custom_minimum_size = Vector2(56, 42) * _ui_scale
 	_performance_label.position = Vector2(-260, 18) * _ui_scale
 	_performance_label.custom_minimum_size = Vector2(100, 24) * _ui_scale
+	_mini_map.position = Vector2(-500, 24) * _ui_scale
+	_mini_map.custom_minimum_size = Vector2(230, 178) * _ui_scale
+	_mini_map.size = Vector2(230, 178) * _ui_scale
 	for index in range(_upper_buttons.size()):
 		_upper_buttons[index].position = Vector2(-150, 184 + 58 * index) * _ui_scale
 		_upper_buttons[index].custom_minimum_size = Vector2(126, 48) * _ui_scale
@@ -326,15 +348,17 @@ func _layout_ui() -> void:
 	_controls.offset_bottom = -18 * _ui_scale
 
 	var button_sizes := [
-		Vector2(112, 112), Vector2(112, 112), Vector2(172, 54),
-		Vector2(112, 118), Vector2(112, 140), Vector2(148, 54),
+		Vector2(126, 126), Vector2(126, 126),
+		Vector2(112, 118), Vector2(96, 86), Vector2(112, 140),
+		Vector2(140, 54),
 	]
 	for index in range(mini(_touch_buttons.size(), button_sizes.size())):
 		_touch_buttons[index].custom_minimum_size = button_sizes[index] * _ui_scale
+		var button_font_size := 36 if index < 2 else 18
 		_touch_buttons[index].add_theme_font_size_override(
-			"font_size", int(18 * _ui_scale))
+			"font_size", int(button_font_size * _ui_scale))
 	_mission_progress.custom_minimum_size = Vector2(280, 18) * _ui_scale
-	_reset_button.position = Vector2(-72, -250) * _ui_scale
+	_reset_button.position = Vector2(-72, -320) * _ui_scale
 	_reset_button.custom_minimum_size = Vector2(58, 58) * _ui_scale
 	_hint.offset_top = -270 * _ui_scale
 	_hint.offset_bottom = -248 * _ui_scale

@@ -27,53 +27,119 @@ func _add_ground(root: Node3D) -> void:
 	root.add_child(ground)
 
 func _add_roads(root: Node3D) -> void:
-	var asphalt := _material(Color(0.105, 0.12, 0.14), 0.91)
 	var sidewalk := _material(Color(0.36, 0.38, 0.39), 0.86)
 	var line_material := _material(Color(0.88, 0.82, 0.58), 0.75)
+	var edge_material := _material(Color(0.84, 0.86, 0.82), 0.72)
 	var horizontal_dashes: Array[Transform3D] = []
 	var vertical_dashes: Array[Transform3D] = []
+	var horizontal_solids: Array[Transform3D] = []
+	var vertical_solids: Array[Transform3D] = []
+	var horizontal_edges: Array[Transform3D] = []
+	var vertical_edges: Array[Transform3D] = []
+	var horizontal_sidewalks: Array[Transform3D] = []
+	var vertical_sidewalks: Array[Transform3D] = []
 	for grid_index in range(-3, 4):
 		var road_coord := float(grid_index) * ROAD_SPACING
+		var horizontal_width := _road_width(grid_index)
+		var vertical_width := _road_width(grid_index + 1)
 		var horizontal := _static_box(
 			"Road east west",
-			Vector3(CITY_LIMIT * 2.0, 0.12, ROAD_WIDTH),
+			Vector3(CITY_LIMIT * 2.0, 0.12, horizontal_width),
 			Vector3(0, 0.0, road_coord),
-			asphalt
+			_material(Color(0.105, 0.12, 0.14).lightened(float(posmod(grid_index, 3)) * 0.025), 0.91)
 		)
 		root.add_child(horizontal)
 		var vertical := _static_box(
 			"Road north south",
-			Vector3(ROAD_WIDTH, 0.12, CITY_LIMIT * 2.0),
+			Vector3(vertical_width, 0.12, CITY_LIMIT * 2.0),
 			Vector3(road_coord, 0.0, 0),
-			asphalt
+			_material(Color(0.105, 0.12, 0.14).lightened(float(posmod(grid_index + 1, 3)) * 0.025), 0.91)
 		)
 		root.add_child(vertical)
 
 		for side in [-1.0, 1.0]:
-			var curb_h := _static_box(
-				"Sidewalk",
-				Vector3(CITY_LIMIT * 2.0, 0.20, 2.2),
-				Vector3(0, 0.09, road_coord + side * ROAD_WIDTH * 0.5),
-				sidewalk
-			)
-			root.add_child(curb_h)
-			var curb_v := _static_box(
-				"Sidewalk",
-				Vector3(2.2, 0.20, CITY_LIMIT * 2.0),
-				Vector3(road_coord + side * ROAD_WIDTH * 0.5, 0.09, 0),
-				sidewalk
-			)
-			root.add_child(curb_v)
+			var horizontal_edge := horizontal_width * 0.5 + 1.1
+			var vertical_edge := vertical_width * 0.5 + 1.1
+			var horizontal_start := -CITY_LIMIT
+			var vertical_start := -CITY_LIMIT
+			for crossing_index in range(-3, 4):
+				var crossing_coord := float(crossing_index) * ROAD_SPACING
+				var horizontal_end := crossing_coord - _road_width(crossing_index + 1) * 0.5 - 0.12
+				var vertical_end := crossing_coord - _road_width(crossing_index) * 0.5 - 0.12
+				if horizontal_end > horizontal_start:
+					var horizontal_length := horizontal_end - horizontal_start
+					horizontal_sidewalks.append(Transform3D(
+						Basis.IDENTITY.scaled(Vector3(horizontal_length / ROAD_SPACING, 1, 1)),
+						Vector3((horizontal_start + horizontal_end) * 0.5,
+							0.01, road_coord + side * horizontal_edge)
+					))
+				if vertical_end > vertical_start:
+					var vertical_length := vertical_end - vertical_start
+					vertical_sidewalks.append(Transform3D(
+						Basis.IDENTITY.scaled(Vector3(1, 1, vertical_length / ROAD_SPACING)),
+						Vector3(road_coord + side * vertical_edge, 0.01,
+							(vertical_start + vertical_end) * 0.5)
+					))
+				horizontal_start = crossing_coord + _road_width(crossing_index + 1) * 0.5 + 0.12
+				vertical_start = crossing_coord + _road_width(crossing_index) * 0.5 + 0.12
+			if horizontal_start < CITY_LIMIT:
+				var length := CITY_LIMIT - horizontal_start
+				horizontal_sidewalks.append(Transform3D(
+					Basis.IDENTITY.scaled(Vector3(length / ROAD_SPACING, 1, 1)),
+					Vector3((horizontal_start + CITY_LIMIT) * 0.5,
+						0.01, road_coord + side * horizontal_edge)
+				))
+			if vertical_start < CITY_LIMIT:
+				var length := CITY_LIMIT - vertical_start
+				vertical_sidewalks.append(Transform3D(
+					Basis.IDENTITY.scaled(Vector3(1, 1, length / ROAD_SPACING)),
+					Vector3(road_coord + side * vertical_edge, 0.01,
+						(vertical_start + CITY_LIMIT) * 0.5)
+				))
 
 		for dash_index in range(-19, 20):
 			var dash_x := float(dash_index) * 13.0
-			horizontal_dashes.append(Transform3D(Basis.IDENTITY, Vector3(dash_x, 0.075, road_coord)))
 			var dash_z := float(dash_index) * 13.0
-			vertical_dashes.append(Transform3D(Basis.IDENTITY, Vector3(road_coord, 0.075, dash_z)))
+			if posmod(grid_index, 3) == 0:
+				if dash_index == 0:
+					for divider_side in [-1.0, 1.0]:
+						horizontal_solids.append(Transform3D(Basis.IDENTITY,
+							Vector3(0, 0.075, road_coord + divider_side * 0.18)))
+						vertical_solids.append(Transform3D(Basis.IDENTITY,
+							Vector3(road_coord + divider_side * 0.18, 0.075, 0)))
+			elif posmod(grid_index, 3) == 1:
+				for lane_side in [-1.0, 1.0]:
+					horizontal_dashes.append(Transform3D(Basis.IDENTITY,
+						Vector3(dash_x, 0.075, road_coord + lane_side * horizontal_width * 0.25)))
+					vertical_dashes.append(Transform3D(Basis.IDENTITY,
+						Vector3(road_coord + lane_side * vertical_width * 0.25, 0.075, dash_z)))
+			else:
+				horizontal_dashes.append(Transform3D(Basis.IDENTITY, Vector3(dash_x, 0.075, road_coord)))
+				vertical_dashes.append(Transform3D(Basis.IDENTITY, Vector3(road_coord, 0.075, dash_z)))
+		for side in [-1.0, 1.0]:
+			horizontal_edges.append(Transform3D(Basis.IDENTITY,
+				Vector3(0, 0.075, road_coord + side * (horizontal_width * 0.5 - 0.5))))
+			vertical_edges.append(Transform3D(Basis.IDENTITY,
+				Vector3(road_coord + side * (vertical_width * 0.5 - 0.5), 0.075, 0)))
 	_add_multimesh_boxes(root, "Road markings east west", Vector3(5.0, 0.035, 0.16),
 		horizontal_dashes, line_material)
 	_add_multimesh_boxes(root, "Road markings north south", Vector3(0.16, 0.035, 5.0),
 		vertical_dashes, line_material)
+	_add_multimesh_boxes(root, "Double avenue dividers east west",
+		Vector3(CITY_LIMIT * 2.0, 0.035, 0.14), horizontal_solids, line_material)
+	_add_multimesh_boxes(root, "Double avenue dividers north south",
+		Vector3(0.14, 0.035, CITY_LIMIT * 2.0), vertical_solids, line_material)
+	_add_multimesh_boxes(root, "Road shoulders east west",
+		Vector3(CITY_LIMIT * 2.0, 0.025, 0.12), horizontal_edges, edge_material)
+	_add_multimesh_boxes(root, "Road shoulders north south",
+		Vector3(0.12, 0.025, CITY_LIMIT * 2.0), vertical_edges, edge_material)
+	_add_multimesh_boxes(root, "Sidewalks east west", Vector3(ROAD_SPACING, 0.20, 2.2),
+		horizontal_sidewalks, sidewalk)
+	_add_multimesh_boxes(root, "Sidewalks north south", Vector3(2.2, 0.20, ROAD_SPACING),
+		vertical_sidewalks, sidewalk)
+
+func _road_width(grid_index: int) -> float:
+	return ROAD_WIDTH + float(posmod(grid_index, 3) - 1) * 2.0
 
 func _add_city_blocks(root: Node3D) -> void:
 	var palettes := [
@@ -222,10 +288,27 @@ func _add_street_props(root: Node3D) -> void:
 			crown.material_override = tree_material
 			root.add_child(crown)
 			_add_traffic_light(root, road_coord, z, pole_material)
+			if (road_index + segment_index) % 3 == 0:
+				_add_bench(root, Vector3(x + 10.5, 0.0, z - 11.4), pole_material, trunk_material)
 	_add_multimesh_boxes(root, "Pedestrian crossings east west",
 		Vector3(0.62, 0.035, 3.0), horizontal_crossings, crosswalk_material)
 	_add_multimesh_boxes(root, "Pedestrian crossings north south",
 		Vector3(3.0, 0.035, 0.62), vertical_crossings, crosswalk_material)
+
+func _add_bench(root: Node3D, position: Vector3, metal: Material, wood: Material) -> void:
+	var bench := Node3D.new()
+	bench.name = "Street bench"
+	bench.position = position
+	var seat := _mesh_box("Bench seat", Vector3(2.0, 0.12, 0.55), Vector3(0, 0.48, 0), wood)
+	bench.add_child(seat)
+	var back := _mesh_box("Bench back", Vector3(2.0, 0.58, 0.10),
+		Vector3(0, 0.87, 0.23), wood)
+	bench.add_child(back)
+	for side in [-1.0, 1.0]:
+		var leg := _mesh_box("Bench leg", Vector3(0.10, 0.42, 0.10),
+			Vector3(side * 0.78, 0.22, 0), metal)
+		bench.add_child(leg)
+	root.add_child(bench)
 
 func _add_traffic_light(root: Node3D, x: float, z: float, pole_material: Material) -> void:
 	var signal_pole := _mesh_box(

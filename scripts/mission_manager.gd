@@ -98,6 +98,15 @@ func update_mission(delta: float, car: CarController) -> void:
 		active = false
 		mission_message.emit("ВРЕМЯ ВЫШЛО — ПОПРОБУЙ ЕЩЁ", false)
 
+func get_map_targets() -> Array[Vector3]:
+	if not active:
+		return []
+	if mission_index == 0 and not _parking_spots.is_empty():
+		return [_parking_spots[progress % _parking_spots.size()]]
+	if mission_index == 3 or mission_index == 4:
+		return _targets.slice(0, mini(3, _targets.size()))
+	return _targets.slice(progress, _targets.size())
+
 func _make_route(car: CarController, slalom: bool) -> Array[Vector3]:
 	var points: Array[Vector3] = []
 	var forward := -car.global_transform.basis.z
